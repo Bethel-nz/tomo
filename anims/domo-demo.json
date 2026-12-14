@@ -1,0 +1,59 @@
+[
+  {"action":"waitFor","text":"Talk freely","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.78],"to":[0.5,0.38],"count":2,"pauseMs":700},
+  {"action":"tap","target":"@60,22"},
+  {"action":"waitFor","text":"Learning Japanese","timeoutMs":3000},
+
+  {"action":"drag","from":"@201,380","to":"@201,520","moveMs":900,"destinationHoldMs":700},
+  {"action":"waitFor","text":"Settings","timeoutMs":3000},
+
+  {"action":"drag","from":"@201,300","to":"@201,760","moveMs":1800,"destinationHoldMs":800},
+  {"action":"waitFor","text":"Cancel","timeoutMs":3000},
+  {"action":"waitFor","text":"Things to work on","timeoutMs":3000},
+  {"action":"swipe","from":[0.5,0.45],"to":[0.5,0.3],"count":1,"pauseMs":1200},
+  {"action":"swipe","from":[0.5,0.3],"to":[0.5,0.45],"count":1,"pauseMs":1200},
+  {"action":"tap","target":"Cancel"},
+  {"action":"waitFor","text":"Settings","timeoutMs":3000},
+
+  {"action":"tap","target":"Search notes and chats"},
+  {"action":"waitFor","text":"Cancel","timeoutMs":3000},
+  {"action":"type","value":"work"},
+  {"action":"waitFor","text":"Things to work on","timeoutMs":3000},
+  {"action":"tap","target":"Cancel"},
+  {"action":"waitFor","text":"Settings","timeoutMs":3000},
+
+  {"action":"tap","target":"Tomo's notes and past chats"},
+  {"action":"waitFor","text":"Things to work on","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.78],"to":[0.5,0.4],"count":2,"pauseMs":700},
+  {"action":"swipe","from":[0.5,0.4],"to":[0.5,0.8],"count":2,"pauseMs":700},
+  {"action":"tap","target":"Done"},
+  {"action":"waitFor","text":"Talk freely","timeoutMs":5000},
+
+  {"action":"tap","target":"Settings"},
+  {"action":"waitFor","text":"Change language","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.78],"to":[0.5,0.45],"count":1,"pauseMs":700},
+  {"action":"swipe","from":[0.5,0.45],"to":[0.5,0.8],"count":1,"pauseMs":700},
+  {"action":"tap","target":"Done"},
+  {"action":"waitFor","text":"Talk freely","timeoutMs":5000},
+
+  {"action":"tap","target":"Learning Japanese"},
+  {"action":"waitFor","text":"Korean","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.85],"to":[0.5,0.6],"count":1,"pauseMs":900},
+  {"action":"tap","target":"Keep Japanese"},
+  {"action":"waitFor","text":"Talk freely","timeoutMs":8000},
+
+  {"action":"tap","target":"Your cards, 0"},
+  {"action":"waitFor","text":"Done","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.7],"to":[0.5,0.45],"count":1,"pauseMs":900},
+  {"action":"tap","target":"Done"},
+  {"action":"waitFor","text":"Talk freely","timeoutMs":5000},
+
+  {"action":"tap","target":"Talk freely"},
+  {"action":"waitFor","text":"Message Tomo","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.7],"to":[0.5,0.45],"count":1,"pauseMs":900},
+  {"action":"back","mode":"system"},
+  {"action":"waitFor","text":"Talk freely","timeoutMs":5000},
+  {"action":"swipe","from":[0.5,0.78],"to":[0.5,0.38],"count":1,"pauseMs":1200},
+  {"action":"tap","target":"@60,22"},
+  {"action":"waitFor","text":"Learning Japanese","timeoutMs":3000}
+]
