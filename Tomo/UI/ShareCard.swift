@@ -4,6 +4,7 @@ import SwiftUI
 /// A paper card for sharing a lesson snippet as an image. The QR code carries the snippet text.
 struct ShareCard: View {
     let text: String
+    var language: String?
     var date = Date()
 
     private var body_: String {
@@ -13,17 +14,17 @@ struct ShareCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text("tomo · japanese")
+                Text(["tomo", language?.lowercased()].compactMap { $0 }.joined(separator: " · "))
                 Spacer()
                 Text(date.formatted(.iso8601.year().month().day()))
             }
             .font(.system(size: 9, weight: .medium, design: .monospaced))
-            .foregroundStyle(.black.opacity(0.45))
+            .foregroundStyle(.white.opacity(0.45))
 
             Text(body_.markdown)
                 .font(.system(size: 15))
                 .lineSpacing(3)
-                .foregroundStyle(.black.opacity(0.86))
+                .foregroundStyle(.white.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .bottom) {
@@ -32,14 +33,18 @@ struct ShareCard: View {
                     Text("Tomo").font(.system(size: 13, weight: .semibold))
                 }
                 Spacer()
+                // Scanners want dark modules on light, so the code keeps a white plate.
                 QRCode(text: String(body_.markdown.characters))
-                    .frame(width: 58, height: 58)
+                    .frame(width: 54, height: 54)
+                    .padding(4)
+                    .background(.white, in: .rect(cornerRadius: 8))
             }
-            .foregroundStyle(.black)
+            .foregroundStyle(.white)
         }
         .padding(22)
         .frame(width: 340)
-        .background(Theme.paper, in: .rect(cornerRadius: 22))
+        .background(.black, in: .rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1) }
     }
 }
 
@@ -71,6 +76,7 @@ struct QRCode: View {
 
 struct ShareCardSheet: View {
     let text: String
+    var language: String?
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
 
@@ -87,7 +93,7 @@ struct ShareCardSheet: View {
             }
 
             Spacer(minLength: 0)
-            ShareCard(text: text)
+            ShareCard(text: text, language: language)
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
             Spacer(minLength: 0)
 
@@ -99,15 +105,13 @@ struct ShareCardSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Theme.userBubble)
-                .controlSize(.large)
+                .buttonStyle(.pill)
             }
         }
         .padding(20)
         .presentationBackground(.ultraThinMaterial)
         .onAppear {
-            let renderer = ImageRenderer(content: ShareCard(text: text).padding(24))
+            let renderer = ImageRenderer(content: ShareCard(text: text, language: language).padding(24).background(.black))
             renderer.scale = 3
             image = renderer.uiImage
         }

@@ -2,18 +2,6 @@ import SwiftUI
 
 /// Pieces shared by onboarding and Settings: provider cards, key entry, and the live model list.
 
-struct ProviderBadge: View {
-    let provider: Provider
-
-    var body: some View {
-        Image(systemName: provider.symbol)
-            .font(.system(size: 17, weight: .medium))
-            .frame(width: 40, height: 40)
-            .glassEffect(.regular, in: .circle)
-            .accessibilityHidden(true)
-    }
-}
-
 struct ProviderCard: View {
     @Environment(AppModel.self) private var app
     let provider: Provider
@@ -28,7 +16,6 @@ struct ProviderCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Button(action: onTap) {
                 HStack(spacing: 14) {
-                    ProviderBadge(provider: provider)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(provider.name).font(.body.weight(.semibold))
                         Text(active ? "Connected · in use" : connected ? "Connected" : provider.blurb)
@@ -107,7 +94,7 @@ struct KeyEntry: View {
             .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
 
             if let error {
-                Text(error).font(.footnote).foregroundStyle(.orange)
+                Text(error).font(.footnote).foregroundStyle(Theme.accent)
             }
 
             HStack {
@@ -126,7 +113,8 @@ struct KeyEntry: View {
                     .frame(minWidth: 72)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(Theme.userBubble)
+                .tint(Theme.accent)
+                .foregroundStyle(Theme.onAccent)
                 .disabled(key.isBlank || busy)
             }
         }
@@ -171,7 +159,7 @@ struct ModelPickerView: View {
     var body: some View {
         List {
             if let error {
-                Text(error).font(.subheadline).foregroundStyle(.orange)
+                Text(error).font(.subheadline).foregroundStyle(Theme.accent)
             }
             if models.isEmpty && !loading {
                 Text(app.hasKey(provider) ? "No models found." : "Connect \(provider.name) first.")

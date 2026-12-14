@@ -14,12 +14,11 @@ struct SettingsView: View {
                         ModelPickerView(provider: app.provider)
                     } label: {
                         HStack(spacing: 14) {
-                            ProviderBadge(provider: app.provider)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(app.modelName(app.provider) ?? "Choose a model").font(.body.weight(.semibold))
                                 Text(app.hasKey(app.provider) ? "via \(app.provider.name)" : "\(app.provider.name) isn't connected")
                                     .font(.subheadline)
-                                    .foregroundStyle(app.hasKey(app.provider) ? Color.secondary : Color.orange)
+                                    .foregroundStyle(app.hasKey(app.provider) ? Color.secondary : Theme.accent)
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
@@ -48,14 +47,14 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
 
-                    section("How Tomo remembers")
-                    Text("Tomo keeps its own notes as files: a profile of you, your weak spots, and the lesson path. It reads them at the start of every chat and rewrites them as it learns. Notes and chats stay on this device.")
+                    section("What Tomo remembers")
+                    Text("What you know, what trips you up and what you care about. Tomo plans every lesson around it, and it all stays on this iPhone.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(16)
                         .glassEffect(.regular, in: .rect(cornerRadius: 24))
 
-                    Button("Replay setup") {
+                    Button("Change language, level or daily time") {
                         dismiss()
                         app.onboarded = false
                     }
