@@ -9,7 +9,7 @@ struct SSEEvent {
 /// Splits a byte stream into lines on `\n`, `\r\n` or `\r`.
 /// A `\r` is a line end on its own, but if the next byte is `\n` the pair is one line end,
 /// even when the two arrive in different reads. Splitting on raw bytes keeps multi-byte
-/// UTF-8 (all of Japanese) intact: a newline byte never falls inside a character.
+/// UTF-8 (any script) intact: a newline byte never falls inside a character.
 struct SSELineSplitter {
     private var buffer: [UInt8] = []
     private var afterCR = false

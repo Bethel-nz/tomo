@@ -74,6 +74,15 @@ final class Workspace {
         return path
     }
 
+    /// Removes every file under a folder, like `/lessons/`.
+    func deleteAll(prefix rawPrefix: String) throws {
+        let prefix = try Self.normalize(rawPrefix) + "/"
+        try db.write { db in
+            try db.execute(sql: "DELETE FROM files WHERE path LIKE ? ESCAPE '\\'",
+                           arguments: [Self.escapeLike(prefix) + "%"])
+        }
+    }
+
     func list(prefix rawPrefix: String? = nil) throws -> [WorkspaceFile] {
         var prefix = rawPrefix?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "/"
         if !prefix.hasPrefix("/") { prefix = "/" + prefix }
@@ -91,7 +100,7 @@ final class Workspace {
     }
 
     /// Full-text search. FTS5 trigram needs 3+ characters per term; shorter queries
-    /// (common for Japanese, like "あい") fall back to a LIKE scan.
+    /// (common for languages written without spaces, like "あい") fall back to a LIKE scan.
     func search(_ query: String, limit: Int = 20) throws -> [FileHit] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty else { return [] }

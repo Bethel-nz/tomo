@@ -5,6 +5,11 @@ struct HomeView: View {
     @State private var searching = false
     @State private var showSettings = false
     @State private var showNotebook = false
+    @State private var showDeck = false
+    @State private var switchingLanguage = false
+    /// False for the moment setup hands over, so the path can arrive.
+    @State private var arrived = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var openFile: WorkspaceFile?
     @Namespace private var glass
 
@@ -19,7 +24,7 @@ struct HomeView: View {
                         languagePill
                         courseCard
                         chapterCard
-                        LessonPath(lessons: app.lessons) { app.open($0) }
+                        LessonPath(lessons: app.lessons, arrived: arrived) { app.open($0) }
                             .padding(.top, 22)
                     }
                     .padding(.horizontal, 20)
@@ -50,20 +55,25 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showNotebook) { NotebookView() }
+            .fullScreenCover(isPresented: $showDeck) { DeckView() }
+            .sheet(isPresented: $switchingLanguage) { LanguageSheet() }
             .sheet(item: $openFile) { file in
                 NavigationStack { FileView(file: file) }
             }
             .onAppear { app.reloadLessons() }
+            .onChange(of: app.onboarded) {
+                guard app.onboarded, !reduceMotion else { return }
+                var reset = Transaction()
+                reset.disablesAnimations = true
+                withTransaction(reset) { arrived = false }
+                // Once setup is mostly out of the way.
+                withAnimation(.spring(response: 0.6, dampingFraction: 1).delay(0.25)) { arrived = true }
+            }
         }
     }
 
     private var background: some View {
-        ZStack {
-            Color.black
-            RadialGradient(colors: [Color(red: 0.05, green: 0.22, blue: 0.24).opacity(0.55), .clear],
-                           center: .topTrailing, startRadius: 0, endRadius: 420)
-        }
-        .ignoresSafeArea()
+        Backdrop()
     }
 
     // MARK: Top bar + glass search
@@ -121,42 +131,57 @@ struct HomeView: View {
 
     // MARK: Course header
 
+    private var languageName: String { app.language?.name ?? "a language" }
+
     private var languagePill: some View {
-        Menu {
-            Button {} label: { Label("Japanese", systemImage: "checkmark") }
-            Button("Korean (soon)") {}.disabled(true)
-            Button("Spanish (soon)") {}.disabled(true)
-        } label: {
+        Button { switchingLanguage = true } label: {
             HStack(spacing: 6) {
-                Text("🇯🇵")
-                Text("Japanese").font(.headline)
+                Text("Learning").foregroundStyle(.secondary)
+                Text(languageName).font(.headline)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
-            .foregroundStyle(.primary)
             .padding(.vertical, 6)
+            .contentShape(.rect)
         }
-        .tint(.primary)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Learning \(languageName)")
+        .accessibilityHint("Switch language")
     }
 
     private var doneCount: Int { app.lessons.filter { $0.status == .done }.count }
 
     private var courseCard: some View {
         HStack(spacing: 14) {
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.11, green: 0.22, blue: 0.36), Color(red: 0.95, green: 0.82, blue: 0.68)],
-                               startPoint: .top, endPoint: .bottom)
-                Text("あ").font(.system(size: 30, weight: .medium, design: .rounded)).foregroundStyle(.white)
-            }
-            .frame(width: 60, height: 60)
-            .clipShape(.rect(cornerRadius: 14))
+            Text(app.language?.glyph ?? "?")
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.accent)
+                .minimumScaleFactor(0.6)
+                .frame(width: 60, height: 60)
+                .background(Theme.accent.opacity(0.12), in: .rect(cornerRadius: 14))
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Read Hiragana").font(.headline)
-                Text("\(doneCount) of \(app.lessons.count) lessons")
+                Text(app.language?.native ?? "Your course").font(.headline)
+                Text("\(doneCount) of \(app.lessons.count) lessons · \(app.dailyMinutes) min a day")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
             Spacer()
+            Button { showDeck = true } label: {
+                VStack(spacing: 0) {
+                    Text("\(app.deck.count)")
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text(app.deck.count == 1 ? "card" : "cards")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 64, height: 56)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Your cards, \(app.deck.count)")
         }
         .padding(12)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
@@ -165,8 +190,8 @@ struct HomeView: View {
     private var chapterCard: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("1. Meet the kana").font(.headline)
-                Text("Tomo adapts this path as you go")
+                Text("Your path").font(.headline)
+                Text("Tomo reshapes it as you learn")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
@@ -187,9 +212,9 @@ struct HomeView: View {
 
     private var freeTalkButton: some View {
         Button { app.openFreeTalk() } label: {
-            Label("Talk freely", systemImage: "bubble.left.and.bubble.right")
+            Text("Talk freely")
                 .font(.body.weight(.medium))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 12)
         }
         .buttonStyle(.glass)
         .controlSize(.large)
@@ -201,6 +226,7 @@ struct HomeView: View {
 
 struct LessonPath: View {
     let lessons: [Lesson]
+    var arrived = true
     let onOpen: (Lesson) -> Void
 
     private static let offsets: [CGFloat] = [8, 32, 56, 32]
@@ -212,6 +238,11 @@ struct LessonPath: View {
                     .buttonStyle(.plain)
                     .disabled(lesson.status == .locked)
                     .padding(.leading, Self.offsets[index % Self.offsets.count])
+                    // Rows rise in order, a beat apart; the current ring then closes (see `node`).
+                    .opacity(arrived ? 1 : 0)
+                    .offset(y: arrived ? 0 : 18)
+                    .animation(arrived ? .spring(response: 0.6, dampingFraction: 1).delay(0.25 + Double(min(index, 6)) * 0.05) : nil,
+                               value: arrived)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +252,9 @@ struct LessonPath: View {
         HStack(spacing: 18) {
             ZStack {
                 if lesson.status == .current {
-                    GlowRing().frame(width: 74, height: 74)
+                    GlowRing(progress: arrived ? 1 : 0)
+                        .frame(width: 74, height: 74)
+                        .animation(arrived ? .easeInOut(duration: 0.8).delay(0.55) : nil, value: arrived)
                 }
                 Circle()
                     .fill(Color.white.opacity(0.001))
