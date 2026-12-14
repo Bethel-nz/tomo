@@ -43,6 +43,8 @@ struct ChatItem: Identifiable, Hashable {
     let text: String
     /// Short notes about what the agent did with its files, e.g. "Updated weak-spots.md".
     let actions: [String]
+    /// Flashcards the agent gave the learner in this turn.
+    var cards: [Flashcard] = []
 }
 
 /// Chat history in SQLite.
@@ -126,8 +128,9 @@ final class ChatStore {
         storedMessages(conversationId).compactMap { message in
             guard message.kind == "chat" else { return nil }
             let actions = message.role == "assistant" ? Self.actions(message) : []
-            if message.text.isEmpty && actions.isEmpty { return nil }
-            return ChatItem(id: message.id, role: message.role, text: message.text, actions: actions)
+            let cards = message.role == "assistant" ? Self.cards(message) : []
+            if message.text.isEmpty && actions.isEmpty && cards.isEmpty { return nil }
+            return ChatItem(id: message.id, role: message.role, text: message.text, actions: actions, cards: cards)
         }
     }
 
@@ -154,28 +157,42 @@ final class ChatStore {
         }) ?? []
     }
 
-    /// What the agent did with its files in this turn, whichever provider it ran on.
-    static func actions(_ message: StoredMessage) -> [String] {
+    /// The tool calls in one assistant message, whichever provider it ran on.
+    static func toolCalls(_ message: StoredMessage) -> [(name: String?, input: [String: Any])] {
         if message.provider == Provider.anthropic.rawValue {
             return message.content
                 .filter { $0["type"] as? String == "tool_use" }
-                .compactMap { action(name: $0["name"] as? String, input: $0["input"] as? [String: Any] ?? [:]) }
+                .map { ($0["name"] as? String, $0["input"] as? [String: Any] ?? [:]) }
         }
-        return (message.content.first?["tool_calls"] as? [[String: Any]] ?? []).compactMap { call in
+        return (message.content.first?["tool_calls"] as? [[String: Any]] ?? []).map { call in
             let function = call["function"] as? [String: Any] ?? [:]
-            return action(name: function["name"] as? String,
-                          input: History.parseObject(function["arguments"] as? String) ?? [:])
+            return (function["name"] as? String, History.parseObject(function["arguments"] as? String) ?? [:])
         }
     }
 
-    static func action(name: String?, input: [String: Any]) -> String? {
-        let file = (input["path"] as? String).map { String($0.split(separator: "/").last ?? "") } ?? ""
-        switch name {
-        case "read_file": return "Read \(file)"
-        case "write_file": return "Updated \(file)"
-        case "list_files": return "Listed \((input["prefix"] as? String) ?? "/")"
-        case "search_files": return "Searched “\((input["query"] as? String) ?? "")”"
-        default: return nil
+    /// What the agent did with its files in this turn.
+    static func actions(_ message: StoredMessage) -> [String] {
+        toolCalls(message).compactMap { action(name: $0.name, input: $0.input) }
+    }
+
+    /// The flashcards the agent handed out in this turn, as it wrote them.
+    static func cards(_ message: StoredMessage) -> [Flashcard] {
+        toolCalls(message).enumerated().compactMap { index, call in
+            guard call.name == "add_flashcard",
+                  let front = call.input["front"] as? String, let back = call.input["back"] as? String,
+                  !front.isBlank, !back.isBlank else { return nil }
+            return Flashcard(id: message.id * 100 + Int64(index), front: front, back: back,
+                             note: (call.input["note"] as? String).flatMap { $0.isBlank ? nil : $0 })
         }
+    }
+
+    /// What the learner sees of the agent's note-keeping: what it means for them, not file names.
+    /// Reads and searches are housekeeping and stay quiet.
+    static func action(name: String?, input: [String: Any]) -> String? {
+        guard name == "write_file", let path = input["path"] as? String else { return nil }
+        if path.hasPrefix("/learner/weak-spots") { return "Noted something to practice" }
+        if path.hasPrefix("/learner/") { return "Noted about you" }
+        if path.hasPrefix("/lessons/") { return "Updated your path" }
+        return "Saved a note"
     }
 }

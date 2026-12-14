@@ -26,7 +26,7 @@ struct ChatView: View {
         .onAppear {
             if session == nil { session = ChatSession(app: app, conversationId: conversationId) }
         }
-        .sheet(item: $share) { ShareCardSheet(text: $0.text) }
+        .sheet(item: $share) { ShareCardSheet(text: $0.text, language: app.language?.name) }
         .sheet(isPresented: $showSettings) { SettingsView() }
     }
 
@@ -35,7 +35,8 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if session.items.isEmpty && !session.isWorking {
-                        EmptyChat(title: session.title, isLesson: session.lessonPath != nil) { prompt in
+                        EmptyChat(title: session.title, isLesson: session.lessonPath != nil,
+                                  language: app.language?.name) { prompt in
                             session.send(prompt)
                         }
                     }
@@ -107,12 +108,12 @@ struct ChatView: View {
             } label: {
                 Image(systemName: session.isWorking ? "stop.fill" : "arrow.up")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(width: 46, height: 46)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.tint(Theme.userBubble).interactive(), in: .circle)
+            .glassEffect(.regular.tint(Theme.accent).interactive(), in: .circle)
             .disabled(!session.isWorking && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel(session.isWorking ? "Stop" : "Send")
         }
@@ -134,8 +135,8 @@ struct MessageRow: View {
                 Text(item.text)
                     .padding(.horizontal, 15)
                     .padding(.vertical, 10)
-                    .foregroundStyle(.white)
-                    .background(Theme.userBubble, in: .rect(cornerRadius: 20))
+                    .foregroundStyle(Theme.onAccent)
+                    .background(Theme.accent, in: .rect(cornerRadius: 20))
                     .contextMenu {
                         Button { UIPasteboard.general.string = item.text } label: { Label("Copy", systemImage: "doc.on.doc") }
                     }
@@ -154,8 +155,19 @@ struct MessageRow: View {
                             }
                         }
                 }
+                ForEach(item.cards) { card in
+                    VStack(alignment: .leading, spacing: 6) {
+                        FlashcardView(card: card)
+                            .frame(width: 250, height: 156)
+                        Text("Added to your cards")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 6)
+                    }
+                    .padding(.top, 4)
+                }
                 if !item.actions.isEmpty {
-                    Label(item.actions.joined(separator: " · "), systemImage: "pencil.and.list.clipboard")
+                    Text(item.actions.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 6)
@@ -195,7 +207,7 @@ struct ErrorNote: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 8) {
                 Text(message).font(.subheadline)
                 if showSettings {
@@ -207,19 +219,20 @@ struct ErrorNote: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.1), in: .rect(cornerRadius: 18))
+        .background(Theme.surface, in: .rect(cornerRadius: 18))
     }
 }
 
 struct EmptyChat: View {
     let title: String
     let isLesson: Bool
+    let language: String?
     let onPick: (String) -> Void
 
     private var suggestions: [String] {
         isLesson
             ? ["Let's start this lesson", "Quiz me on what I know", "Go slower, I'm brand new"]
-            : ["Hi! I'm new to Japanese", "Teach me a phrase for today", "What should I work on?"]
+            : ["Hi! I'm new to \(language ?? "this language")", "Teach me a phrase for today", "What should I work on?"]
     }
 
     var body: some View {

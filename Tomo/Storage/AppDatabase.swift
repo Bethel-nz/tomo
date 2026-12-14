@@ -81,6 +81,21 @@ final class AppDatabase {
             // and converted for any other. 'neutral' = the learner's own text.
             try db.execute(sql: "ALTER TABLE messages ADD COLUMN provider TEXT NOT NULL DEFAULT 'anthropic'")
         }
+        migrator.registerMigration("v3-cards") { db in
+            // Flashcards Tomo adds mid-chat. The front is in the language being learned.
+            try db.execute(sql: """
+                CREATE TABLE cards (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    front TEXT NOT NULL,
+                    back TEXT NOT NULL,
+                    note TEXT,
+                    language TEXT,
+                    conversationId INTEGER REFERENCES conversations(id) ON DELETE SET NULL,
+                    createdAt DOUBLE NOT NULL
+                );
+                CREATE INDEX cards_language ON cards(language, id);
+                """)
+        }
         return migrator
     }
 }

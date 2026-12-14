@@ -1,8 +1,12 @@
 import Foundation
 
-/// The agent's four file tools over the SQLite workspace. No code sandbox.
+/// The agent's tools: four over its notes workspace, and one that gives the learner a flashcard.
+/// No code sandbox.
 struct TutorTools {
     let workspace: Workspace
+    let cards: CardStore
+    let language: String?
+    let conversationId: Int64
 
     static let definitions: [[String: Any]] = [
         tool("read_file",
@@ -19,9 +23,15 @@ struct TutorTools {
              ["prefix": ["type": "string", "description": "Folder prefix. Omit to list everything."]],
              required: []),
         tool("search_files",
-             "Full-text search across every file. Returns matching paths with a short snippet. Works for Japanese and English.",
-             ["query": ["type": "string", "description": "Words or kana to look for."]],
+             "Full-text search across every file. Returns matching paths with a short snippet. Works in any language.",
+             ["query": ["type": "string", "description": "Words to look for, in any language or script."]],
              required: ["query"]),
+        tool("add_flashcard",
+             "Give the learner a flashcard for a word or phrase worth keeping. It appears in the chat, where they can tap it to reveal the meaning, and stays in their deck. Use it sparingly: a few per chat, for items they just met or keep getting wrong.",
+             ["front": ["type": "string", "description": "The word or short phrase in the language being learned, in its own script."],
+              "back": ["type": "string", "description": "Its meaning in the learner's language, short."],
+              "note": ["type": "string", "description": "Optional: a pronunciation or a one-line usage hint."]],
+             required: ["front", "back"]),
     ]
 
     /// The same tools in Chat Completions shape.
@@ -73,6 +83,16 @@ struct TutorTools {
                 if hits.isEmpty { return ("No matches for “\(query)”.", false) }
                 return (hits.map { "\($0.path): \($0.snippet)" }.joined(separator: "\n"), false)
 
+            case "add_flashcard":
+                guard let front = string("front")?.trimmingCharacters(in: .whitespacesAndNewlines), !front.isEmpty,
+                      let back = string("back")?.trimmingCharacters(in: .whitespacesAndNewlines), !back.isEmpty else {
+                    return ("add_flashcard needs non-empty string fields front and back.", true)
+                }
+                guard front.count <= 120, back.count <= 200 else { return ("Keep cards short: one word or phrase.", true) }
+                let note = string("note").flatMap { $0.isBlank ? nil : $0 }
+                let added = try cards.add(front: front, back: back, note: note, language: language, conversationId: conversationId)
+                return (added.isNew ? "Card added to the learner's deck." : "They already have a card for “\(front)”; it is shown again.", false)
+
             default:
                 return ("Unknown tool: \(name)", true)
             }
@@ -86,6 +106,7 @@ struct TutorTools {
         case "read_file": "Reading notes…"
         case "write_file": "Updating notes…"
         case "search_files": "Searching notes…"
+        case "add_flashcard": "Making a card…"
         default: "Looking through notes…"
         }
     }

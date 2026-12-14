@@ -62,7 +62,8 @@ final class ChatSession {
     }
 
     private func runAgent(_ client: any ModelClient) async {
-        let tools = TutorTools(workspace: app.workspace)
+        let tools = TutorTools(workspace: app.workspace, cards: app.cards,
+                               language: app.language?.name, conversationId: conversationId)
 
         for _ in 0..<Self.maxToolRounds {
             activity = "Thinking…"
