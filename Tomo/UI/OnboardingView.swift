@@ -1,247 +1,268 @@
 import SwiftUI
 
-/// First launch: welcome, where the learner is starting (seeds the profile the agent reads),
-/// then connect a model. Ends with the glow blooming open onto the lesson path.
+/// First launch: a short intro, then one question per screen (language, level, time a day),
+/// a look at how Tomo coaches, and connecting a model. Finishing slides it away like a sheet (see RootView).
 struct OnboardingView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var step = 0
-    @State private var level: StartingLevel?
-    @State private var goals: Set<String> = []
+    enum Step: Int, CaseIterable {
+        case intro, language, level, time, coach, connect
+    }
+
+    @State private var step: Step = .intro
+    @State private var forward = true
+    @State private var language: Language?
+    @State private var assessment = SelfAssessment.start
+    @State private var minutes = 15
     @State private var expanded: Provider? = .anthropic
     @State private var pickingModel: Provider?
-    @State private var appeared = false
-    @State private var blooming = false
-
-    private static let goalOptions = [
-        "Travel", "Anime & manga", "Games", "Work", "Friends & family", "Living in Japan", "Just curious",
-    ]
 
     var body: some View {
         ZStack {
-            background
+            Backdrop()
 
-            VStack(spacing: 0) {
-                header
-                    .frame(height: 52)
-                    .padding(.horizontal, 16)
-                ZStack {
-                    switch step {
-                    case 0: welcome.transition(page)
-                    case 1: about.transition(page)
-                    default: connect.transition(page)
-                    }
+            Group {
+                if step == .intro {
+                    IntroCarousel { go(.language) }
+                        .transition(.opacity)
+                } else {
+                    setup
+                        .transition(.opacity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                footer
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
             }
-            .opacity(blooming ? 0 : 1)
-
-            if blooming { Bloom() }
         }
         .sheet(item: $pickingModel) { provider in
             NavigationStack { ModelPickerView(provider: provider, dismissOnPick: true) }
         }
         .onAppear {
-            withAnimation(reduceMotion ? .none : .spring(response: 0.9, dampingFraction: 0.82).delay(0.15)) {
-                appeared = true
-            }
+            // Replaying setup starts from what the learner chose last time.
+            language = app.language
+            minutes = app.dailyMinutes
+        }
+    }
+
+    private func go(_ next: Step) {
+        forward = next.rawValue > step.rawValue
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.88)) {
+            step = next
         }
     }
 
     private var page: AnyTransition {
-        reduceMotion ? .opacity : .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: 36)),
-            removal: .opacity.combined(with: .offset(x: -36)))
+        let shift: CGFloat = forward ? 40 : -40
+        return reduceMotion ? .opacity : .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: shift)),
+            removal: .opacity.combined(with: .offset(x: -shift)))
     }
 
-    private func go(_ next: Int) {
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { step = next }
-    }
+    // MARK: Setup chrome
 
-    private var background: some View {
-        ZStack {
-            Color.black
-            RadialGradient(colors: [Color(red: 0.05, green: 0.22, blue: 0.24).opacity(0.6), .clear],
-                           center: .topTrailing, startRadius: 0, endRadius: 460)
+    private var setup: some View {
+        VStack(spacing: 0) {
+            progress
+                .frame(height: 44)
+            ZStack {
+                content
+                    .id(step)
+                    .transition(page)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            bottomBar
+                .padding(.top, 12)
+                .padding(.bottom, 8)
         }
-        .ignoresSafeArea()
+        .padding(.horizontal, 20)
     }
 
-    // MARK: Chrome
+    private var progress: some View {
+        let steps = Step.allCases.dropFirst()
+        return HStack(spacing: 6) {
+            ForEach(steps, id: \.self) { item in
+                Capsule()
+                    .fill(item.rawValue <= step.rawValue ? Theme.accent : Color.white.opacity(0.16))
+                    .frame(width: item == step ? 24 : 8, height: 6)
+            }
+        }
+        .animation(.snappy, value: step)
+        .accessibilityElement()
+        .accessibilityLabel("Step \(step.rawValue) of \(steps.count)")
+    }
 
-    private var header: some View {
-        HStack {
-            if step > 0 {
-                Button { go(step - 1) } label: {
+    @ViewBuilder
+    private var content: some View {
+        switch step {
+        case .intro: EmptyView()
+        case .language: languageStep
+        case .level: levelStep
+        case .time: timeStep
+        case .coach: coachStep
+        case .connect: connectStep
+        }
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Button { go(Step(rawValue: step.rawValue - 1) ?? .intro) } label: {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
-                        .frame(width: 40, height: 40)
+                        .frame(width: 54, height: 54)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("Back")
+
+                Button(nextTitle) { next() }
+                    .buttonStyle(.pill)
+                    .contentTransition(.identity)
+                    .disabled(!canContinue)
             }
-            Spacer()
-            if step > 0 {
-                HStack(spacing: 6) {
-                    ForEach(1...2, id: \.self) { index in
-                        Capsule()
-                            .fill(index <= step ? Theme.accent : .white.opacity(0.18))
-                            .frame(width: index == step ? 22 : 8, height: 6)
-                    }
-                }
-                .accessibilityElement()
-                .accessibilityLabel("Step \(step) of 2")
+            if step == .connect && !app.hasKey(app.provider) {
+                Button("Skip for now") { finish() }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
             }
-            Spacer()
-            if step > 0 { Color.clear.frame(width: 40, height: 40) }
         }
     }
 
-    @ViewBuilder
-    private var footer: some View {
+    private var nextTitle: String {
         switch step {
-        case 0:
-            primary("Get started") { go(1) }
-        case 1:
-            primary("Continue", enabled: level != nil) { go(2) }
-        default:
-            VStack(spacing: 4) {
-                primary("Start learning", enabled: app.hasKey(app.provider)) { finish() }
-                if !app.hasKey(app.provider) {
-                    Button("Skip for now") { finish() }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 8)
-                }
-            }
+        case .level: "This is me right now"
+        case .coach: "Continue"
+        case .connect: "Start learning"
+        default: "Next"
         }
     }
 
-    private func primary(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+    private var canContinue: Bool {
+        switch step {
+        case .language: language != nil
+        case .connect: app.hasKey(app.provider)
+        default: true
         }
-        .buttonStyle(.glassProminent)
-        .tint(Theme.userBubble)
-        .controlSize(.large)
-        .disabled(!enabled)
     }
 
-    private func title(_ text: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(text).font(.title.weight(.semibold))
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+    private func next() {
+        switch step {
+        case .connect: finish()
+        default: go(Step(rawValue: step.rawValue + 1) ?? .connect)
         }
-        .padding(.bottom, 8)
     }
 
     // MARK: Steps
 
-    private var welcome: some View {
-        VStack(spacing: 26) {
-            Spacer()
-            TomoMark(size: 132)
-                .scaleEffect(appeared ? 1 : 0.55)
-                .opacity(appeared ? 1 : 0)
-            VStack(spacing: 8) {
-                Text("Tomo").font(.system(size: 46, weight: .semibold, design: .rounded))
-                Text("友 · friend").font(.title3).foregroundStyle(.secondary)
-            }
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 14)
-            Text("A Japanese tutor that keeps notes on how you learn, and shapes every lesson around you.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
-                .opacity(appeared ? 1 : 0)
-            Spacer()
-            Spacer()
-        }
-    }
-
-    private var about: some View {
+    private var languageStep: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                title("Where are you starting?",
-                      "Tomo uses this for your first lesson, then learns the rest by teaching you.")
-                ForEach(StartingLevel.allCases) { option in
-                    levelRow(option)
+            VStack(spacing: 22) {
+                QuestionHeader("Which language are you learning?",
+                               "Tomo builds your first lessons around it. You can switch later from the home screen.")
+                VStack(spacing: 4) {
+                    Text(language?.native ?? "—")
+                        .font(.system(size: 44, weight: .semibold, design: .rounded))
+                        .foregroundStyle(language == nil ? Color.white.opacity(0.25) : Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.opacity)
+                    Text(language?.name ?? "Pick one below")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                Text("What brings you to Japanese?")
-                    .font(.headline)
-                    .padding(.top, 18)
-                FlowLayout(spacing: 8) {
-                    ForEach(Self.goalOptions, id: \.self) { goal in
-                        goalChip(goal)
-                    }
-                }
+                .animation(.snappy, value: language)
+                .frame(height: 84)
+
+                LanguagePicker(selection: $language)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .sensoryFeedback(.selection, trigger: language)
     }
 
-    private func levelRow(_ option: StartingLevel) -> some View {
-        let selected = level == option
-        return Button {
-            withAnimation(.snappy) { level = option }
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.title).font(.body.weight(.semibold))
-                    Text(option.detail).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
+    private var levelStep: some View {
+        VStack(spacing: 18) {
+            QuestionHeader("Where are you with \(language?.name ?? "it") right now?",
+                           "Move the light: further right if you understand more, higher if you can say more.")
+            VStack(spacing: 4) {
+                Text(assessment.level.title)
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .contentTransition(.opacity)
+                Text(assessment.level.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
             }
-            .padding(16)
-            .contentShape(.rect)
+            .animation(.snappy, value: assessment.level)
+            LevelField(assessment: $assessment)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxHeight: .infinity)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20).strokeBorder(selected ? Theme.accent.opacity(0.7) : .clear, lineWidth: 1.5)
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.top, 8)
+        .sensoryFeedback(.selection, trigger: assessment.level)
     }
 
-    private func goalChip(_ goal: String) -> some View {
-        let selected = goals.contains(goal)
-        return Button {
-            withAnimation(.snappy) {
-                if selected { goals.remove(goal) } else { goals.insert(goal) }
+    private var timeStep: some View {
+        VStack(spacing: 0) {
+            QuestionHeader("How much time can you give it a day?",
+                           "Short and daily beats long and rare. Tomo sizes each lesson to fit.")
+            Spacer(minLength: 24)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(minutes)")
+                    .font(.system(size: 104, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(minutes)))
+                Text("min").font(.title2.weight(.medium)).foregroundStyle(.secondary)
             }
-        } label: {
-            Text(goal)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .contentShape(.capsule)
+            .animation(.snappy, value: minutes)
+            Text(Self.hint(for: minutes))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 28)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: Self.hint(for: minutes))
+            MinuteTicks(minutes: $minutes)
+                .padding(.horizontal, -20)
+            Spacer(minLength: 24)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .glassEffect(selected ? .regular.tint(Theme.accent.opacity(0.35)).interactive() : .regular.interactive(),
-                     in: .capsule)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.top, 8)
     }
 
-    private var connect: some View {
+    static func hint(for minutes: Int) -> String {
+        switch minutes {
+        case ..<10: "A quick daily habit"
+        case ..<20: "One short lesson a day"
+        case ..<35: "A lesson and some free talk"
+        default: "Deep practice, every day"
+        }
+    }
+
+    private var coachStep: some View {
+        VStack(spacing: 0) {
+            QuestionHeader("Meet Tomo, your tutor",
+                           "You talk, Tomo remembers, and every lesson builds on the last.")
+            PhoneFrame {
+                ChatPreview(language: language ?? .named("Spanish"))
+            }
+            .frame(width: 236)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(.top, 12)
+            CoachTips(minutes: minutes)
+                .frame(height: 104)
+        }
+        .padding(.top, 8)
+    }
+
+    private var connectStep: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                title("Connect a model",
-                      "Tomo runs on a model you choose, with your own API key. The key stays in this iPhone's Keychain. You can switch anytime in Settings.")
+                QuestionHeader("Connect a model",
+                               "Tomo runs on a model you choose, with your own API key. The key stays in this iPhone's Keychain.")
+                    .padding(.bottom, 8)
                 ForEach(Provider.allCases) { provider in
                     ProviderCard(
                         provider: provider,
@@ -250,44 +271,49 @@ struct OnboardingView: View {
                         onChooseModel: { pickingModel = provider })
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
     }
 
     private func finish() {
-        app.saveStartingProfile(level: level, goals: goals.sorted())
-        if reduceMotion {
-            app.onboarded = true
+        guard let language else {
+            go(.language)
             return
         }
-        withAnimation(.easeOut(duration: 0.3)) { blooming = true }
-        Task {
-            try? await Task.sleep(for: .milliseconds(700))
-            app.onboarded = true
-        }
+        app.startCourse(language: language, assessment: assessment, minutes: minutes)
+        app.onboarded = true
     }
 }
 
-/// The glow ring opening outward, the moment the lesson path takes over.
-private struct Bloom: View {
-    @State private var open = false
+/// The big question at the top of each setup screen, on a rounded panel.
+struct QuestionHeader: View {
+    let question: String
+    let note: String
+
+    init(_ question: String, _ note: String) {
+        self.question = question
+        self.note = note
+    }
 
     var body: some View {
-        ZStack {
-            GlowRing()
-                .frame(width: 140, height: 140)
-                .scaleEffect(open ? 7 : 0.6)
-                .opacity(open ? 0 : 1)
-            TomoMark(size: 90)
-                .scaleEffect(open ? 1.35 : 1)
-                .opacity(open ? 0 : 1)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(question)
+                .font(.system(size: 30, weight: .semibold))
+                .tracking(-0.5)
+                .lineSpacing(-2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .allowsHitTesting(false)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.9)) { open = true }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
     }
 }
