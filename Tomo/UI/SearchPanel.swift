@@ -40,8 +40,9 @@ struct SearchPanel: View {
                             .padding(18)
                     } else {
                         if !fileHits.isEmpty { section("Notes") }
-                        ForEach(fileHits) { hit in
-                            row(icon: "doc.text", title: hit.path, detail: hit.snippet) {
+                        ForEach(fileHits.filter { NoteDisplay.isVisible($0.path) }) { hit in
+                            row(icon: "doc.text", title: NoteDisplay.title(path: hit.path, content: app.workspace.all().first { $0.path == hit.path }?.content),
+                                detail: hit.snippet.replacingOccurrences(of: "# ", with: "")) {
                                 if let file = app.workspace.all().first(where: { $0.path == hit.path }) {
                                     onOpenFile(file)
                                 }
@@ -75,9 +76,9 @@ struct SearchPanel: View {
     private var recentFiles: some View {
         VStack(alignment: .leading, spacing: 4) {
             section("Tomo's notes")
-            ForEach(app.workspace.all().sorted { $0.updatedAt > $1.updatedAt }.prefix(6)) { file in
-                row(icon: "doc.text", title: file.path,
-                    detail: Self.summary(of: file.content)) {
+            ForEach(app.workspace.all().filter { NoteDisplay.isVisible($0.path) }.sorted { $0.updatedAt > $1.updatedAt }.prefix(6)) { file in
+                row(icon: "doc.text", title: NoteDisplay.title(file),
+                    detail: NoteDisplay.summary(file)) {
                     onOpenFile(file)
                 }
             }

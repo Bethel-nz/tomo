@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tomo's notes (the agent's files) and past chats.
+/// Tomo's notes, titled and grouped the way a learner thinks of them, and past chats.
 struct NotebookView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -10,18 +10,20 @@ struct NotebookView: View {
         NavigationStack {
             List {
                 if tab == 0 {
-                    Section {
-                        ForEach(app.workspace.all()) { file in
-                            NavigationLink(value: file) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(file.path).font(.callout.monospaced())
-                                    Text("Updated \(file.updatedAt, style: .relative) ago")
-                                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(groups, id: \.group) { section in
+                        Section(section.group.title) {
+                            ForEach(section.files) { file in
+                                NavigationLink(value: file) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(NoteDisplay.title(file)).font(.body)
+                                        let summary = NoteDisplay.summary(file)
+                                        if !summary.isEmpty {
+                                            Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                    }
                                 }
                             }
                         }
-                    } footer: {
-                        Text("Tomo writes these itself and reads them at the start of every chat.")
                     }
                 } else {
                     let chats = app.store.conversations()
@@ -66,18 +68,23 @@ struct NotebookView: View {
     }
 }
 
+extension NotebookView {
+    /// About you first, then the path in lesson order, then the journal, newest first.
+    fileprivate var groups: [(group: NoteDisplay.Group, files: [WorkspaceFile])] {
+        let files = app.workspace.all().filter { NoteDisplay.isVisible($0.path) }
+        return Dictionary(grouping: files) { NoteDisplay.group($0.path) }
+            .sorted { $0.key < $1.key }
+            .map { group, files in
+                (group, group == .journal ? files.sorted { $0.path > $1.path } : files.sorted { $0.path < $1.path })
+            }
+    }
+}
+
+/// One note, opened from the list or from search.
 struct FileView: View {
     let file: WorkspaceFile
 
     var body: some View {
-        ScrollView {
-            Text(file.content)
-                .font(.callout.monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-        }
-        .navigationTitle(file.name)
-        .navigationBarTitleDisplayMode(.inline)
+        ReadableNote(file: file)
     }
 }
