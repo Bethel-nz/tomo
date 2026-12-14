@@ -12,6 +12,12 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var openFile: WorkspaceFile?
     @Namespace private var glass
+    /// How far the home screen is pulled down past its top, in points.
+    @State private var pull: CGFloat = 0
+    @State private var dragging = false
+    /// Pulling this far and letting go opens search.
+    private let pullToSearch: CGFloat = 70
+    private var pullArmed: Bool { pull >= pullToSearch }
 
     var body: some View {
         @Bindable var app = app
@@ -32,7 +38,20 @@ struct HomeView: View {
                     .padding(.bottom, 120)
                 }
                 .scrollIndicators(.hidden)
-                .blur(radius: searching ? 18 : 0)
+                // Pulling down at the top grows the search pill; letting go past the mark opens it.
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    max(0, -(geo.contentOffset.y + geo.contentInsets.top))
+                } action: { _, overscroll in
+                    pull = overscroll
+                }
+                .onScrollPhaseChange { old, new in
+                    dragging = new == .interacting
+                    if old == .interacting, new != .interacting, pullArmed, !searching {
+                        setSearching(true)
+                    }
+                }
+                .sensoryFeedback(.impact(weight: .light), trigger: pullArmed) { _, armed in armed && dragging }
+                .blur(radius: searching ? 18 : pullProgress * 10)
                 .overlay {
                     if searching {
                         Color.black.opacity(0.45)
@@ -80,50 +99,64 @@ struct HomeView: View {
 
     private var topBar: some View {
         GlassEffectContainer(spacing: 12) {
-            if searching {
+            HStack(alignment: .top, spacing: 10 * (1 - settingsFold)) {
+                // One card from pill to open panel: pulling grows it over the panel inside,
+                // letting go past the mark (or a tap) unclips the rest.
                 SearchPanel(
+                    active: searching,
+                    reveal: 44 + pullStretch,
+                    cornerRadius: searchRadius,
+                    onOpen: { setSearching(true) },
                     onClose: { setSearching(false) },
                     onOpenFile: { file in openFile = file },
                     onOpenChat: { id in
                         setSearching(false)
                         app.openConversation(id)
                     })
-                .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                .glassEffect(.regular.interactive(!searching), in: .rect(cornerRadius: searchRadius))
                 .glassEffectID("search", in: glass)
-            } else {
-                HStack(spacing: 10) {
-                    Button { setSearching(true) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                            Text("Search notes and chats")
-                            Spacer(minLength: 0)
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
-                        .frame(height: 44)
-                        .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID("search", in: glass)
 
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape")
-                            .font(.body.weight(.medium))
-                            .frame(width: 44, height: 44)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .glassEffectID("settings", in: glass)
-                    .accessibilityLabel("Settings")
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape")
+                        .font(.body.weight(.medium))
+                        .opacity(1 - settingsFold)
+                        .scaleEffect(1 - settingsFold * 0.5)
+                        // Shrinks into the growing card so the card can take the full width.
+                        .frame(width: 44 * (1 - settingsFold), height: 44 * (1 - settingsFold))
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("settings", in: glass)
+                .frame(height: 44)
+                .accessibilityLabel("Settings")
+                .accessibilityHidden(settingsFold == 1)
+                .allowsHitTesting(settingsFold < 0.5)
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
     }
+
+    /// 0 at rest, 1 once the pull has reached the point where letting go opens search.
+    private var pullProgress: CGFloat {
+        searching ? 0 : min(pull / pullToSearch, 1)
+    }
+
+    /// Extra height the search pill takes on while the screen is pulled down. It follows the
+    /// finger up to the mark, then gives a little more.
+    private var pullStretch: CGFloat {
+        guard !searching else { return 0 }
+        let p = min(pull, pullToSearch)
+        let past = max(0, pull - pullToSearch)
+        return p * 1.4 + past * 0.3
+    }
+
+    /// From the pill's round ends to the open card's corners.
+    private var searchRadius: CGFloat { searching ? 28 : 22 + 6 * pullProgress }
+
+    /// How far the settings button has faded into the search card: with the pull, and fully while open.
+    private var settingsFold: CGFloat { searching ? 1 : pullProgress }
 
     private func setSearching(_ on: Bool) {
         withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { searching = on }

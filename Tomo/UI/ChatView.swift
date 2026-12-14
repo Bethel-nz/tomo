@@ -71,10 +71,7 @@ struct ChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 8) {
-                    TomoMark(size: 22)
-                    Text(session.title).font(.headline).lineLimit(1)
-                }
+                Text(session.title).font(.headline).lineLimit(1)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

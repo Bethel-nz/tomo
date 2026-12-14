@@ -1,9 +1,17 @@
 import SwiftUI
 
-/// The search pill grown into a glass panel over the blurred home screen.
+/// The search card. At rest it is the pill on the home screen; pulled down, it grows over the
+/// top of the panel, which is already laid out inside it and clipped; opened, it unclips to its
+/// full height and the field takes focus. It is one view throughout, so nothing swaps in.
 /// Searches the agent's files (FTS5) and past chats.
 struct SearchPanel: View {
     @Environment(AppModel.self) private var app
+    /// Open: the field is live and the card shows all of its results.
+    let active: Bool
+    /// While closed, how tall the card is: the pill's 44 at rest, more while home is pulled down.
+    var reveal: CGFloat = 44
+    var cornerRadius: CGFloat = 28
+    let onOpen: () -> Void
     let onClose: () -> Void
     let onOpenFile: (WorkspaceFile) -> Void
     let onOpenChat: (Int64) -> Void
@@ -11,24 +19,16 @@ struct SearchPanel: View {
     @State private var query = ""
     @State private var fileHits: [FileHit] = []
     @State private var chatHits: [MessageHit] = []
+    @State private var recent: [WorkspaceFile] = []
     @FocusState private var focused: Bool
     @State private var resultsHeight: CGFloat = 0
 
+    private let headerHeight: CGFloat = 44
+    private var fullHeight: CGFloat { headerHeight + min(resultsHeight, 460) }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search notes and chats", text: $query)
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                Button("Cancel", action: onClose)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 18)
-            .frame(height: 50)
+            header
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -65,18 +65,73 @@ struct SearchPanel: View {
             // The panel hugs its results, growing and shrinking as they change, up to a cap.
             .frame(height: min(resultsHeight, 460))
             .animation(.spring(response: 0.38, dampingFraction: 0.86), value: resultsHeight)
+            .allowsHitTesting(active)
+            .accessibilityHidden(!active)
         }
+        // Closed, the card shows only as much of the panel as it has grown to; the rest is cut off,
+        // not squeezed, so the rows sit still while the edge passes over them.
+        .frame(height: active ? fullHeight : min(reveal, fullHeight), alignment: .top)
+        .clipShape(.rect(cornerRadius: cornerRadius))
         .task(id: query) {
             fileHits = (try? app.workspace.search(query)) ?? []
             chatHits = app.store.searchMessages(query)
         }
-        .onAppear { focused = true }
+        .onAppear {
+            loadRecent()
+            if active { focused = true }
+        }
+        // Read the notes once a pull starts, not on every frame of it.
+        .onChange(of: reveal > headerHeight) { _, pulling in
+            if pulling { loadRecent() }
+        }
+        .onChange(of: active) { _, on in
+            focused = on
+            if !on { query = "" }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search notes and chats", text: $query)
+                .focused($focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .allowsHitTesting(active)
+                .accessibilityHidden(!active)
+            if active {
+                Button("Cancel", action: onClose)
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .frame(height: headerHeight)
+        .overlay {
+            // Closed, the whole pill is the button that opens search.
+            if !active {
+                Button(action: onOpen) {
+                    Color.clear.contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Search notes and chats")
+            }
+        }
+    }
+
+    private func loadRecent() {
+        recent = Array(app.workspace.all()
+            .filter { NoteDisplay.isVisible($0.path) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .prefix(6))
     }
 
     private var recentFiles: some View {
         VStack(alignment: .leading, spacing: 4) {
             section("Tomo's notes")
-            ForEach(app.workspace.all().filter { NoteDisplay.isVisible($0.path) }.sorted { $0.updatedAt > $1.updatedAt }.prefix(6)) { file in
+            ForEach(recent) { file in
                 row(icon: "doc.text", title: NoteDisplay.title(file),
                     detail: NoteDisplay.summary(file)) {
                     onOpenFile(file)
